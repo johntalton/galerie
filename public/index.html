@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en-US">
+	<head>
+		<meta charset="utf-8" />
+
+		<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
+		<meta name="view-transition" content="same-origin" />
+		<meta content="light dark" name="color-scheme" />
+		<meta name="referrer" content="same-origin" />
+
+		<meta name="mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+		<meta name="apple-mobile-web-app-title" content="Galerie">
+
+		<meta http-equiv="content-security-policy" content="
+		 	default-src 'self';
+			script-src 'self' 'sha256-gaBHBjs1eTLOF8v2tQTK7YKsrBSHNOX1V8lfrLqeKCw=' 'sha256-6JL+4Xrqtk7kpCeSdZIMkln6lLgoEEWxJTGpDaA12IA=';
+			connect-src galerie.internal:9413;
+			img-src 'self' https://picsum.photos https://fastly.picsum.photos;
+			" />
+		<script type="importmap">
+			{
+				"imports": {
+					"yaml": "/3rd-party/yaml/index.js"
+				}
+			}
+		</script>
+
+		<title>Galerie</title>
+		<meta name="description" content="Photo Gallery" />
+
+		<base href="https://galerie.internal:9413/app/" />
+		<link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+		<link rel="stylesheet" type="text/css" href="./index.css"/>
+		<script async defer type="module" src="./index.js"></script>
+	</head>
+	<body data-aside data-logged-in data-theme="plum">
+		<dialog id="SimpleUser">
+			<span>Sign In</span>
+
+			<form method="dialog">
+				<label for="SimpleUserName">User Name</label>
+				<input id="SimpleUserName" name="username" type="text" required minlength="3" placeholder="user name">
+
+				<button-set>
+					<button type="button" formnovalidate commandFor="SimpleUser" command="close">Cancel</button>
+					<button type="submit" data-action="simpleLogin">Login</button>
+				</button-set>
+			</form>
+		</dialog>
+
+		<dialog id="SimpleLogoutConfirm">
+			<span>Sign Out?</span>
+			Currently signed in as: <output data-username></output>
+
+			<form method="dialog">
+				<button-set>
+					 <button type="button" commandFor="SimpleLogoutConfirm" command="close">Cancel</button>
+					<button type="submit" data-confirm id="SimpleLogout">Logout</button>
+				</button-set>
+			</form>
+		</dialog>
+
+		<header aria-label="main navigation">
+			<a href="./"><h1>Galerie</h1></a>
+
+			<form id="GallerySearchForm" method="dialog">
+				<input id="GallerySearch" type="search" placeholder="Search..." />
+			</form>
+			<menu>
+				<!-- <li><button type="button" commandfor="FigureCaption" command="--show-details">Details</button></li> -->
+			</menu>
+		</header>
+
+		<aside></aside>
+
+		<main>
+			<section id="Loading" data-active>
+				Loading...
+			</section>
+
+			<section id="Gallery">
+				<template id="GalleryImageTemplate">
+					<a href="/image" aria-label="Image">
+						<img loading="lazy" alt="" src="Image" />
+					</a>
+				</template>
+			</section>
+
+			<section id="ImageView">
+				<figure>
+					<img id="ImageViewImage" src="" alt="" />
+					<figcaption id="FigureCaption">
+						<header>
+							<div id="ImageNameEditToggle" data-edit-mode>
+								<form id="ImageNameForm" method="dialog">
+									<label>
+										<span>Image Name</span>
+										<input id="ImageName" name="Name" type="text" placeholder="Image Name" readonly />
+									</label>
+								</form>
+								<button type="button" commandfor="ImageNameForm" command="--edit-image-name">
+									<svg aria-label="Edit" role="img" height="48" width="48" xmlns:xlink="http://www.w3.org/1999/xlink">
+										<use href="./icons/icons.svg#pencil" xlink:href="../icons/icons.svg#pencil"></use>
+									</svg>
+								</button>
+							</div>
+
+							<button type="button" commandfor="FigureCaption" command="--toggle-details">
+								 <svg aria-label="Toggle Details View" role="img" height="48px" width="48px">
+									<use href="./icons/icons.svg#chevron-up"></use>
+								 </svg>
+							</button>
+						</header>
+
+						<tag-group id="ImageTagGroup">
+							<template shadowrootmode="open">
+								<slot part="list"></slot>
+								<slot name="controls" part="controls"></slot>
+  						</template>
+
+							<button slot="controls" type="button" commandfor="" command="--add-tag">
+								<svg aria-label="Add Tag" role="img" height="48px" width="48px">
+									<use href="./icons/icons.svg#add"></use>
+								</svg>
+							</button>
+						</tag-group>
+
+						<form id="ImageDescriptionForm">
+							<label for="ImageDescription">Description</label>
+							<textarea id="ImageDescription" name="ImageDescription"></textarea>
+						</form>
+					</figcaption>
+				</figure>
+			</section>
+		</main>
+		<footer>Copyright 2026</footer>
+	</body>
+</html>

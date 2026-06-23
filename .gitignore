@@ -1,0 +1,10 @@
+node_modules/
+certificates/
+.vscode/
+archive/
+protoc*/
+proto/
+
+package-lock.json
+.DS_Store
+.env

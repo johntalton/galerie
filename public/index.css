@@ -1,0 +1,411 @@
+@layer Base, Form, App;
+
+@layer Base {
+	:root {
+		font-family: Arial, Helvetica, sans-serif;
+		interpolate-size: allow-keywords;
+	}
+
+	* {
+		margin: 0;
+		padding: 0;
+
+		box-sizing: border-box;
+
+		&:not(:where(html, body)) {
+			font-family: inherit;
+			font-size: inherit;
+		}
+	}
+
+	img {
+		display: block;
+    width: 100%;
+  }
+
+	svg use {
+		display: inline-block;
+	}
+
+}
+
+@layer App {
+	body {
+		position: relative;
+		display: grid;
+		grid-template-rows: min-content 1fr min-content;
+		grid-template-areas:
+			"header"
+			"main"
+			"footer";
+		height: 100dvh;
+
+		timeline-scope: --gallery-timeline;
+	}
+
+	@keyframes headerAnimation {
+		from {
+			transform: scale(4);
+			opacity: var(--dynamic-header-opacity);
+		}
+
+		1% {
+			transform: scale(1);
+			opacity: 1;
+		}
+
+		to {
+			transform: scale(1);
+			opacity: 1;
+		}
+	}
+
+	::view-transition-group(root) {
+		animation-duration: 100ms;
+		/* animation:none; */
+	}
+
+
+	/* ::view-transition-group(*.gallery-thumb) {
+		animation-duration: 1s;
+		animation-timing-function: cubic-bezier(0.25, 1, 0.5, 1);
+	}
+
+	::view-transition-old(*.gallery-thumb) {
+		animation-name: shrink-out;
+	}
+
+	::view-transition-new(*.gallery-thumb) {
+		animation-name: grow-in;
+	}
+
+	@keyframes shrink-out {
+		to {
+			opacity: 0;
+		}
+	}
+	@keyframes grow-in {
+		from {
+			opacity: 0;
+		}
+	} */
+
+
+
+
+	body > header {
+		--dynamic-header-scale: 4;
+		--dynamic-header-opacity: .75;
+
+		grid-area: header;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+
+		background-color: oklab(0.53 0.08 -0.06);
+		color: white;
+
+		& a {
+			text-decoration: none;
+			color: inherit;
+			align-content: center;
+			padding-inline-start: 1em;
+			padding-block: 1em;
+
+			& h1 {
+				font-size: 1.5em;
+
+				animation: headerAnimation 1ms linear;
+  			animation-timeline: --gallery-timeline;
+
+				transition: transform 0.2s ease, opacity 0.2s ease;
+				transform-origin: left;
+			}
+		}
+
+		& form {
+	    margin-inline-start: auto;
+    	margin-inline-end: 1em;
+
+			& input {
+				padding-inline: 1ch;
+				padding-block: 0.25em;
+				border-radius: 0.25em;
+				border: 0;
+				margin: 0;
+
+				font-size: 1.25em;
+
+				background-color: oklab(0.63 0.1 -0.08);
+				color: white;
+
+				&::placeholder {
+					color: white;
+				}
+
+			}
+		}
+
+		& menu {
+			list-style: none;
+			display: flex;
+			flex-direction: row;
+			align-items: center;
+			gap: 1em;
+
+			& li {
+				& button {
+					padding: .5em;
+				}
+			}
+		}
+	}
+
+	body:has(#Gallery:not([data-active])) #GallerySearchForm {
+		display: none;
+	}
+
+	body:has(#Gallery[data-active]) h1 {
+		/* background-color: red; */
+		opacity: var(--dynamic-header-opacity);
+		transform: scale(var(--dynamic-header-scale));
+	}
+
+	main {
+		grid-area: main;
+		overflow-y: scroll;
+		overflow-x: hidden;
+
+		scroll-timeline: --gallery-timeline block;
+	}
+
+	body > footer {
+		grid-area: footer;
+
+		background-color: oklab(0.53 0.08 -0.06);
+		color: white;
+		padding: 1em;
+	}
+
+
+  #Gallery {
+    display: grid;
+    /* grid-template-columns: 1fr 1fr 1fr; */
+		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    width: 100vw;
+
+		@media (width > 1024px) {
+			/* grid-template-columns: 1fr 1fr 1fr 1fr 1fr; */
+			grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+		}
+
+		/* & img {
+			view-transition-name: match-element;
+		} */
+
+		/* & > *:not(template) {
+				view-transition-name: match-element;
+				view-transition-class: gallery-thumb;
+		} */
+
+		&[data-has-search] > *:not(template):not([data-match-search]) {
+			display: none;
+		}
+  }
+
+	#ImageView {
+		position: relative;
+		display: flex;
+		justify-content: center;
+		align-items: flex-start;
+		height: 100%;
+		background-color: oklab(0.23 0.03 -0.02);
+
+		& figure {
+			display: contents;
+			height: 100%;
+
+			& img {
+				height: 100%;
+				object-fit: contain;
+			}
+
+			& figcaption#FigureCaption {
+				display: flex;
+				flex-direction: column;
+				gap: 1em;
+
+				position: absolute;
+				bottom: 0;
+				left: 0;
+
+				background-color: oklab(0.42 0 0 / 0.61);
+				backdrop-filter: blur(10px);
+				color: white;
+				padding: 1em;
+				width: 100%;
+				min-height: 25%;
+
+				transition: min-height 100ms ease-in-out;
+
+				&:not([data-active]) {
+					min-height: min-content;
+
+					& > *:not(header) {
+						display: none;
+					}
+				}
+
+				& button {
+					background-color: transparent;
+					border: 0;
+
+					& > :where(img,svg) {
+						width: 2em;
+						height: 2em;
+						filter: invert(1);
+
+						transition: transform 100ms ease;
+
+						&:not(:disabled) {
+							cursor: pointer;
+
+							&:hover {
+								transform: scale(1.5);
+								filter: invert(0);
+								color: oklab(0.79 0.16 -0.12);
+							}
+						}
+					}
+				}
+
+
+				& header {
+					display: flex;
+				}
+
+				& header > button {
+					margin-inline-start: auto;
+
+					& :where(img, svg) {
+						scale: 1.25;
+					}
+				}
+
+				&[data-active] header > button > :where(img, svg) {
+					transform: rotate(180deg);
+
+					&:hover {
+						transform: scale(1.5) rotate(180deg);
+					}
+				}
+
+				& header > div {
+					display: flex;
+					align-items: center;
+					gap: 1ch;
+					padding-block: .5em;
+
+					& form {
+						& label > span {
+							display: none;
+						}
+
+						& input {
+							padding: 1em 1ch;
+							field-sizing: content;
+
+							&:disabled {}
+
+							&:read-only {
+								outline: none;
+								cursor: default;
+								background-color: initial;
+								color: white;
+								border: 0;
+							}
+
+							&::placeholder {
+								color: grey;
+							}
+						}
+					}
+
+					& button {
+						background-color: transparent;
+						border: 0;
+
+						/* &:not(:disabled):hover {
+							cursor: pointer;
+
+							& img {
+								filter: invert(0);
+							}
+						} */
+
+						/* & img {
+							width: 1.5em;
+							height: 1.5em;
+							filter: invert(1);
+						} */
+					}
+				}
+
+				& form:where(#ImageDescriptionForm) {
+					display: flex;
+					flex-direction: column;
+					gap: 1em;
+
+					& textarea {
+						padding: 1ch;
+
+						min-height: 5em;
+
+						background-color: oklab(0 0 0 / 0.45);
+            color: oklab(.6 0 0);
+
+						&:focus-visible {
+							background-color: white;
+							color: black;
+						}
+
+					}
+				}
+			}
+		}
+	}
+
+
+	tag-group {
+		display: flex;
+		gap: 1em;
+		align-items: center;
+		flex-wrap: wrap;
+
+		& tag-item {
+			border-radius: 1em;
+			/* corner-shape: squircle; */
+			padding-inline: 1em;
+			padding-block: .5ch;
+
+			background-color: whitesmoke;
+			color: black
+		}
+
+		& > button {
+			height: 1.75em;
+			border: 0;
+			background-color: transparent;
+
+			& img {
+				filter: invert(1);
+			}
+		}
+	}
+
+	section {
+		&:not([data-active]) {
+			display: none !important;
+		}
+	}
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@johntalton/galerie",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">= 26.0.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index",
+    "startI": "node --env-file-if-exists=.env --experimental-loader=@opentelemetry/instrumentation/hook.mjs src/index",
+    "lint": "biome check",
+    "_proto": "./protoc-35.0-osx-aarch_64/bin/protoc --js_out=import_style=browser,binary:. --plugin=./node_modules/@protocolbuffers/protoc-gen-js/bin/protoc-gen-js proto/message.proto"
+  },
+  "imports": {},
+  "files": [
+    "src/*.js",
+    "public/*.*"
+  ],
+  "repository": {
+    "url": "https://github.com/johntalton/galerie"
+  },
+  "dependencies": {
+    "@johntalton/http-core": "^1.4.0",
+    "@johntalton/http-util": "^7.2.0",
+    "find-my-way": "^9.6.0",
+    "sharp": "^0.35.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.15"
+  }
+}
