@@ -4,49 +4,93 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 
 import { ContentType, MIME_TYPE_OCTET_STREAM, Range } from '@johntalton/http-util/headers'
-import { isNonEmptyArray, RANGE_UNITS_BYTES } from '@johntalton/http-util/response'
+import { ENCODER_MAP, isNonEmptyArray, RANGE_UNITS_BYTES } from '@johntalton/http-util/response'
 
 import { CONTENT_TYPE_MAP } from './content-type-map.js'
 import { ifLastModified } from './if-last-modified.js'
+import { matchSecFetchPolicy } from './sec-fetch-policy.js'
 
-/** @import { Router, RouteRequest, RouteAction, RouteMethod } from '@johntalton/http-core' */
-/** @import { CacheControlOptions } from '@johntalton/http-util/headers' */
+/** @import { RouteRequest, RouteAction, RouteMethod } from '@johntalton/http-core' */
+/** @import { CacheControlOptions, DispositionInput } from '@johntalton/http-util/headers' */
+/** @import { SendContext } from '@johntalton/http-util/response' */
+
+/** @import { SecFetchPolicy} from './sec-fetch-policy.js' */
+/** @import { OnRouteHandler } from '../router.js' */
+
+/**
+ * @typedef {Object} StaticFileOptions
+ * @property {DispositionInput} [contentDisposition]
+ * @property {CacheControlOptions} [cacheControl]
+ * @property {SecFetchPolicy|undefined} [resourceIsolationPolicy]
+ * @property {string} [contentTypeOverride]
+ * @property {'bytes'|'encoded'} [type]
+ * @property {SendContext} [context]
+ */
+
+const DEFAULT_SUPPORTED_ENCODINGS = [ ...ENCODER_MAP.keys() ]
 
 /**
  * @param {string} filepath
- * @param {CacheControlOptions} cacheControl
+ * @param {StaticFileOptions} options
  */
-export function staticFileBuilder(filepath, cacheControl) {
-	/** @type {Router} */
-	return async state => staticFile(state, filepath, cacheControl)
+export function internalStaticFileBuilder(filepath, options) {
+	/** @type {OnRouteHandler} */
+	return async state => internalStaticFile(state, filepath, options)
 }
 
 /**
- * @param {RouteRequest|RouteAction} state
+ * @param {RouteRequest} state
  * @param {string} filepath
- * @param {CacheControlOptions} cacheControl
+ * @param {StaticFileOptions} options
  * @returns {Promise<RouteAction>}
  */
-
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: base implementation
-export  async function staticFile(state, filepath, cacheControl) {
-	if(state.type !== 'request') { return state }
+export  async function internalStaticFile(state, filepath, options) {
+	const {
+		contentDisposition,
+		cacheControl,
+		resourceIsolationPolicy,
+		contentTypeOverride,
+		context,
+		type
+	} = options
+
+	//
+	if(resourceIsolationPolicy !== undefined) {
+		if(!matchSecFetchPolicy(state.secFetchMetadata, {
+			method: state.method,
+			...resourceIsolationPolicy
+		})) {
+			//
+			console.log('staticFile: REJECT - Resource Isolation Policy', state.url.href, state.secFetchMetadata)
+			return {
+				...state,
+				type: 'forbidden',
+				context
+			}
+		}
+	}
 
 	// content type lookup
 	const parsedPath = path.parse(filepath)
-	const contentType = CONTENT_TYPE_MAP.get(parsedPath.ext) ?? MIME_TYPE_OCTET_STREAM
-	const mimeTypeItem = ContentType.parse(contentType)
+	const contentType = (contentTypeOverride === undefined) ? (CONTENT_TYPE_MAP.get(parsedPath.ext) ?? MIME_TYPE_OCTET_STREAM) : contentTypeOverride
+	const contentTypeItem = ContentType.parse(contentType)
 
 	//
-	const acceptableTypes = (mimeTypeItem === undefined) ? [] : [ mimeTypeItem.mimetype ]
+	const acceptableTypes = (contentTypeItem === undefined) ? [] : [ contentTypeItem.mimetype ]
 	const negotiatedType = state.accept.select.type(acceptableTypes)
 	if(negotiatedType === undefined) {
 		return {
 			...state,
 			type: 'not-acceptable',
-			acceptableTypes
+			acceptableTypes,
+			context
 		}
 	}
+
+	//
+	const negotiatedEncoding = state.accept.select.encoding(DEFAULT_SUPPORTED_ENCODINGS)
+
 
 	//
 	/** @type {Array<RouteMethod>} */
@@ -55,7 +99,8 @@ export  async function staticFile(state, filepath, cacheControl) {
 		return {
 			...state,
 			type: 'not-allowed',
-			methods: allowedMethods
+			methods: allowedMethods,
+			context
 		}
 	}
 
@@ -72,7 +117,8 @@ export  async function staticFile(state, filepath, cacheControl) {
 		return {
 			...state,
 			type: '404',
-			message: 'not found'
+			message: 'not found',
+			context
 		}
 	}
 
@@ -86,7 +132,8 @@ export  async function staticFile(state, filepath, cacheControl) {
 		return {
 			...state,
 			type: 'error',
-			cause: 'fs.stat error'
+			cause: 'fs.stat error',
+			context
 		}
 	}
 
@@ -99,14 +146,16 @@ export  async function staticFile(state, filepath, cacheControl) {
 		return {
 			...state,
 			type: 'not-modified',
-			lastModified
+			lastModified,
+			context
 		}
 	}
 	if(ifLM === 'precondition-failed') {
 		return {
 			...state,
 			type: 'precondition-failed',
-			lastModified
+			lastModified,
+			context
 		}
 	}
 
@@ -117,9 +166,12 @@ export  async function staticFile(state, filepath, cacheControl) {
 			type: 'bytes',
 			obj: undefined,
 			contentType,
+			contentDisposition,
 			contentLength: stat.size,
 			etag: undefined,
-			acceptRanges: RANGE_UNITS_BYTES
+			acceptRanges: RANGE_UNITS_BYTES,
+			cacheControl,
+			context
 		}
 	}
 
@@ -133,7 +185,8 @@ export  async function staticFile(state, filepath, cacheControl) {
 			return {
 				...state,
 				type: 'not-satisfiable',
-				contentLength: stat.size
+				contentLength: stat.size,
+				context
 			}
 		}
 
@@ -154,7 +207,8 @@ export  async function staticFile(state, filepath, cacheControl) {
 			return {
 				...state,
 				type: 'error',
-				cause: 'partial bytes is empty'
+				cause: 'partial bytes is empty',
+				context
 			}
 		}
 
@@ -164,20 +218,42 @@ export  async function staticFile(state, filepath, cacheControl) {
 			objs,
 			contentType,
 			contentLength: stat.size,
-			etag: undefined
+			etag: undefined,
+			cacheControl,
+			context
 		}
 	}
 
 	// file stream
 	const obj = Readable.toWeb(createReadStream(filepath, { signal: state.shutdownSignal }))
 
-	return {
-		...state,
-		type: 'bytes',
-		obj,
-		contentType,
-		lastModified,
-		cacheControl,
-		acceptRanges: RANGE_UNITS_BYTES
+	if(type === 'bytes') {
+		return {
+			...state,
+			type: 'bytes',
+			obj,
+			contentType,
+			contentDisposition,
+			lastModified,
+			cacheControl,
+			acceptRanges: RANGE_UNITS_BYTES,
+			context
+		}
 	}
+
+	if(type === undefined || type === 'encoded') {
+		return {
+			...state,
+			type: 'encoded',
+			obj,
+			contentType,
+			contentDisposition,
+			encoding: negotiatedEncoding?.name,
+			lastModified,
+			cacheControl,
+			context
+		}
+	}
+
+	throw new Error('unknown type parameter')
 }

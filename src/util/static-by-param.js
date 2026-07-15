@@ -1,22 +1,20 @@
 import path from 'node:path'
 
-import { staticFile } from './static.js'
+import { internalStaticFile } from './static.js'
 
-/** @import { RouteRequest, RouteAction } from '@johntalton/http-core' */
 /** @import { CacheControlOptions } from '@johntalton/http-util' */
+/** @import { SecFetchPolicy } from './sec-fetch-policy.js' */
+/** @import { OnRouteHandler } from '../router.js' */
 
 /**
  * @param {string} root
  * @param {CacheControlOptions} cacheControl
+ * @param {SecFetchPolicy} resourceIsolationPolicy
  */
-export function staticByParamBuilder(root, cacheControl) {
-	/**
-	 * @param {RouteRequest} state
-	 * @param {Record<string, string>} params
-	 * @returns {Promise<RouteAction>}
-	 */
+export function staticByParamBuilder(root, cacheControl, resourceIsolationPolicy) {
+	/** @type {OnRouteHandler} */
 	return (state, params) => {
 		const filepath = path.join(root, params['filename'])
-		return staticFile(state, filepath, cacheControl)
+		return internalStaticFile(state, filepath, { cacheControl, resourceIsolationPolicy })
 	}
 }

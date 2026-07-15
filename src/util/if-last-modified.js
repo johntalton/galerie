@@ -1,11 +1,14 @@
 import { FixDate } from '@johntalton/http-util'
 
-/** @import { RouteConditions } from '@johntalton/http-core' */
+/** @import { RouteConditions, RouteType } from '@johntalton/http-core' */
 /** @import { IMFFixDateInput } from '@johntalton/http-util' */
+
+/** @typedef {Extract<RouteType, 'precondition-failed'|'not-modified'>} ConditionalAction */
 
 /**
  * @param {RouteConditions} conditions
  * @param {IMFFixDateInput} lastModified
+ * @return {ConditionalAction|undefined}
  */
 export function ifLastModified(conditions, lastModified) {
 	const hasModHeader = conditions.modifiedSince !== undefined

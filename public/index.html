@@ -12,17 +12,11 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 		<meta name="apple-mobile-web-app-title" content="Galerie">
 
-		<meta http-equiv="content-security-policy" content="
-		 	default-src 'self';
-			script-src 'self' 'sha256-gaBHBjs1eTLOF8v2tQTK7YKsrBSHNOX1V8lfrLqeKCw=' 'sha256-6JL+4Xrqtk7kpCeSdZIMkln6lLgoEEWxJTGpDaA12IA=';
-			connect-src galerie.internal:9413;
-			img-src 'self' https://picsum.photos https://fastly.picsum.photos;
-			" />
 		<script type="importmap">
 			{
-				"imports": {
-					"yaml": "/3rd-party/yaml/index.js"
-				}
+				"imports": {},
+				"integrity": {},
+				"scopes": {}
 			}
 		</script>
 
@@ -85,6 +79,8 @@
 						<img loading="lazy" alt="" src="Image" />
 					</a>
 				</template>
+
+				<!--#SSR fn="loadRootView"-->
 			</section>
 
 			<section id="ImageView">

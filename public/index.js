@@ -13,14 +13,83 @@ export function* range(start, end, step = 1) {
 	}
 }
 
+export class Link {
+	/**
+	 * @param {string} link
+	 */
+	static parseLink(link) {
+		if(!link.startsWith('<')) { return undefined }
+		const index = link.indexOf('>')
+		const url = link.slice(1, index).trim()
+		const params = link.slice(index + 1).trim()
+
+		const parameters = new Map(params.split(';')
+			.filter(p => p !== '')
+			.map(p => {
+				const [ key, quotedValue ] = p.trim().split('=')
+				const value = quotedValue.trim().slice(1, quotedValue.length - 1)
+				return [ key.trim(), value ]
+			}))
+
+		const relation = parameters.get('rel')
+
+		return {
+			url,
+			relation,
+			parameters
+		}
+	}
+
+	/**
+	 * @param {string|undefined|null} header
+	 */
+	static parse(header) {
+		if(header === undefined) { return undefined }
+		if(header === null) { return undefined }
+
+		return header.split(',')
+			.map(link => Link.parseLink(link.trim()))
+			.filter(link => link !== undefined)
+	}
+}
+
 const FEATURE_TEMPORAL = typeof Temporal !== 'undefined'
 
 /** @typedef {string & { __brand: 'imageId' }} ImageId */
+
+/** @typedef {string} ImageRevision */
+
+/**
+ * @typedef {Object} PublicItemDetails
+ * @property {string} name
+ * @property {Array<string>} tags
+ * @property {string} lastModified
+ */
+
+/**
+ * @typedef {Object} PublicImageListingItem
+ * @property {string} id
+ * @property {string} url
+ * @property {string} rev
+ */
+
+/**
+ * @typedef {Object} PublicImageListing
+ * @property {Array<PublicImageListingItem>} list
+ */
 
 /**
  * @typedef {Object} ImageListingItem
  * @property {string} url
  * @property {ImageId} id
+ * @property {ImageRevision} rev
+ */
+
+/**
+ * @typedef {Object} ImageDetailsMeta
+ * @property {ImageRevision|undefined} revision
+ * @property {ImageId|undefined} prevId
+ * @property {ImageId|undefined} nextId
  */
 
 /**
@@ -28,6 +97,7 @@ const FEATURE_TEMPORAL = typeof Temporal !== 'undefined'
  * @property {string} name
  * @property {Set<string>} tags
  * @property {Temporal.Instant|Date} lastModified
+ * @property {ImageDetailsMeta} meta
  */
 
 /**
@@ -36,18 +106,24 @@ const FEATURE_TEMPORAL = typeof Temporal !== 'undefined'
  * @property {AbortController|undefined} controller
  */
 
+export const DEFAULT_FETCH_TIMEOUT = Temporal.Duration.from({ seconds: 1 })
+
+export const DEFAULT_FETCH_TIMEOUT_S = DEFAULT_FETCH_TIMEOUT.total('seconds')
+export const DEFAULT_FETCH_TIMEOUT_MS = DEFAULT_FETCH_TIMEOUT.total('milliseconds')
+
 class ImageAPI {
 	/**
 	 * @returns {Promise<{ list: Array<ImageListingItem> }>}
 	 */
 	static async listing() {
-		const signal = AbortSignal.timeout(1000)
+		const signal = AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS)
 
 		const response = await fetch('./api/image/list', {
 			cache: 'no-cache',
 			// mode: 'same-origin',
 			headers: {
-				'accept': 'application/json'
+				'accept': 'application/json',
+				'prefer': `wait=${DEFAULT_FETCH_TIMEOUT_S}`
 			},
 			signal
 		})
@@ -57,9 +133,10 @@ class ImageAPI {
 			throw new Error(`Failure in Image Listing: ${message}`)
 		}
 
-		// console.log('list fetch status', response.status)
+		// console.log('list fetch status/type', response.status, response.type)
 		// console.log('headers', [ ...response.headers ])
 
+		/** @type {PublicImageListing} */
 		return response.json()
 	}
 
@@ -68,11 +145,12 @@ class ImageAPI {
 	 * @returns {Promise<ImageDetails>}
 	 */
 	static async details(imageId) {
-		const signal = AbortSignal.timeout(1000)
+		const signal = AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS)
 
 		const response = await fetch(`./api/image/${imageId}/details`, {
 			headers: {
-				'accept': 'application/json, application/yaml, application/protobuf;q=.1'
+				'accept': 'application/json, application/yaml, application/protobuf;q=.1',
+				'prefer': `wait=${DEFAULT_FETCH_TIMEOUT_S}`
 			},
 			signal
 		})
@@ -82,14 +160,27 @@ class ImageAPI {
 			throw new Error(`Failure in Image details: ${message}`)
 		}
 
+		const linkHeader = response.headers.get('link')
+		const links = Link.parse(linkHeader)
+		const prevLink = links?.find(link => link.relation === 'prev')
+		const nextLink = links?.find(link => link.relation === 'next')
+
+		const etag = response.headers.get('etag') ?? undefined
+
 		const contentType = response.headers.get('content-type')
 		if(contentType?.includes('application/json')) {
+			/** @type {PublicItemDetails} */
 			const raw = await response.json()
 
 			return {
 				name: raw.name,
 				tags: new Set(raw.tags),
-				lastModified: FEATURE_TEMPORAL ? Temporal.Instant.from(raw.lastModified) : new Date(Date.parse(raw.lastModified))
+				lastModified: FEATURE_TEMPORAL ? Temporal.Instant.from(raw.lastModified) : new Date(Date.parse(raw.lastModified)),
+				meta: {
+					revision: etag,
+					prevId: prevLink?.url,
+					nextId: nextLink?.url
+				}
 			}
 		}
 		// else if(contentType?.includes('application/yaml')) {
@@ -116,17 +207,20 @@ class ImageAPI {
 
 	/**
 	 * @param {ImageId} imageId
+	 * @param {ImageRevision} revision
 	 * @param {Partial<Pick<ImageDetails, 'name'|'tags'>>} patchDetails
 	 * @returns {Promise<ImageDetails>}
 	 */
-	static async updateDetails(imageId, patchDetails) {
-		const signal = AbortSignal.timeout(1000)
+	static async updateDetails(imageId, revision, patchDetails) {
+		const signal = AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS)
 
 		const response = await fetch(`./api/image/${imageId}/details`, {
 			method: 'PATCH',
 			headers: {
 				'content-type': 'application/json',
-				'accept': 'application/json'
+				'accept': 'application/json',
+				'prefer': `wait=${DEFAULT_FETCH_TIMEOUT_S}`,
+				'if-match': revision
 			},
 			body: JSON.stringify(patchDetails),
 			signal
@@ -137,6 +231,13 @@ class ImageAPI {
 			throw new Error(`Failure in Image details: ${message}`)
 		}
 
+		if(response.status === 204) {
+			// no content
+			return {}
+		}
+
+
+		/** @type {PublicItemDetails} */
 		return response.json()
 	}
 
@@ -147,15 +248,19 @@ class ImageAPI {
 	static async search(query, context) {
 		const { controller } = context
 
+		const timeoutSignal = AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS)
+		const signal = (controller === undefined) ? timeoutSignal : AbortSignal.any([ controller?.signal, timeoutSignal ])
+
 		try {
 			const response = await fetch('./api/image/list', {
 				method: 'QUERY',
 				headers: {
 					'content-type': 'application/json',
-					'accept': 'application/json'
+					'accept': 'application/json',
+					'prefer': `wait=${DEFAULT_FETCH_TIMEOUT_S}`
 				},
 				body: JSON.stringify({ query }),
-				signal: controller?.signal
+				signal
 			})
 
 			if(!response.ok) { throw new Error('search no ok') }
@@ -204,6 +309,9 @@ class UI {
 	 * @param {ImageDetails} details
 	 */
 	static setImageDetails(imageId, details) {
+		const imageView = document.getElementById('ImageView')
+		imageView?.setAttribute('data-image-rev', details.meta.revision)
+
 		const imageNameInput = document.getElementById('ImageName')
 		if(!(imageNameInput instanceof HTMLInputElement)) { throw new Error('name element not input') }
 
@@ -275,7 +383,7 @@ class UI {
 	 * @param {ImageListingItem} image
 	 */
 	static addImageToGallery(image) {
-		const { url, id } = image
+		const { url, id, rev } = image
 
 		const galleryElement = document.getElementById('Gallery')
 		const galleryImageTemplate = document.getElementById('GalleryImageTemplate')
@@ -399,7 +507,7 @@ class Handler {
 	 * @param {string} path
 	 */
 	static loadFromPath(path) {
-		if(path === './') {
+		if(path === './' || path === './index.html') {
 			Handler.loadRootView()
 		}
 		else if(path.startsWith('./image/') && !path.endsWith('/details')) {
@@ -450,6 +558,7 @@ class Handler {
 			.then(details => {
 				UI.setImageDetails(imageId, details)
 				UI.showDetails(showDetails)
+				// UI.showPrevNext(details.meta)
 			})
 			.catch(e => { UI.showError(e) })
 	}
@@ -465,10 +574,16 @@ class Handler {
 
 		const imageView = document.getElementById('ImageView')
 		const imageId = imageView?.getAttribute('data-image-id')
+		const imageRev = imageView?.getAttribute('data-image-rev')
 		if(imageId === undefined || imageId === null) { throw new Error('imageId invalid') }
 
-		ImageAPI.updateDetails(imageId, { name })
+		ImageAPI.updateDetails(imageId, imageRev, { name })
 			.then(details => {
+				if(details === undefined) {
+					console.log('No Content from update details - edits will failed')
+					return
+				}
+
 				UI.setImageDetails(imageId, details)
 			})
 			.catch(err => {
@@ -480,12 +595,18 @@ class Handler {
 	/**
 	 * @param {string} query
 	 * @param {SearchContext} context
+	 * @param {boolean} [immediate]
 	 */
-	static search(query, context) {
-		if(context.timer !== undefined) { window.clearTimeout(context.timer) }
-		context.timer = window.setTimeout(() => {
-			if(context.controller !== undefined) { context.controller.abort() }
+	static search(query, context, immediate = false) {
+		function _search() {
+			if(context.controller !== undefined) { context.controller.abort('outdated') }
 			context.controller = new AbortController()
+
+			if(query === '') {
+				// not a search
+				UI.clearImageGallerySearch()
+				return
+			}
 
 			ImageAPI.search(query, context)
 				.then(results => {
@@ -496,6 +617,20 @@ class Handler {
 				.catch(err => {
 					UI.showError(err)
 				})
+		}
+
+		if(context.timer !== undefined) {
+			window.clearTimeout(context.timer)
+			context.timer = undefined
+		}
+
+		if(immediate) {
+			_search()
+			return
+		}
+
+		context.timer = window.setTimeout(() => {
+			_search()
 		}, 500)
 	}
 }
@@ -511,6 +646,11 @@ async function onContentLoadedAsync() {
 		const query = searchElem.value
 		Handler.search(query, searchContext)
 	})
+	searchElem.addEventListener('search', event => {
+		const query = searchElem.value
+		Handler.search(query, searchContext)
+	})
+
 
 	//
 	const figureCaptionElem = document.getElementById('FigureCaption')
@@ -599,6 +739,15 @@ async function onContentLoadedAsync() {
 
 	navigation.addEventListener('navigatesuccess', event => { })
 	navigation.addEventListener('navigateerror', event => { console.log('navigation error', event) })
+
+	//
+	// const observer = new ReportingObserver((reports, observer) => {
+	// 	for (const report of reports) {
+	// 		console.log("Report Type:", report.type)
+	// 		console.log("Report Body:", report.body)
+	// 		}
+	// })
+	// observer.observe()
 
 	//
 	Handler.loadFromPath(document.URL.replace(document.baseURI, './'))

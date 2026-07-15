@@ -176,6 +176,8 @@
 		overflow-y: scroll;
 		overflow-x: hidden;
 
+		background-color: oklab(0.23 0.03 -0.02);
+
 		scroll-timeline: --gallery-timeline block;
 	}
 

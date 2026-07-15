@@ -1,15 +1,13 @@
 /** biome-ignore-all lint/complexity/noStaticOnlyClass: static */
 import path from 'node:path'
 
-import { staticFile } from './static.js'
+import { SEC_FETCH_DEST_SCRIPT } from '@johntalton/http-util'
+import { internalStaticFile } from './static.js'
 
-/** @import { RouteRequest, RouteAction, RouteMethod } from '@johntalton/http-core' */
+/** @import { SecFetchPolicy } from './sec-fetch-policy.js' */
+/** @import { OnRouteHandler } from '../router.js' */
 export class ThirdParty {
-	/**
-	 * @param {RouteRequest} state
-	 * @param {Record<string, string>} params
-	 * @returns {Promise<RouteAction>}
-	 */
+	/** @type {OnRouteHandler} */
 	static async load(state, params) {
 		const alias = params.module
 		const rest = params['*']
@@ -27,7 +25,12 @@ export class ThirdParty {
 			}
 		}
 
+		/** @type {SecFetchPolicy} */
+		const resourceIsolationPolicy = {
+			supportedDestination: [ SEC_FETCH_DEST_SCRIPT ]
+		}
+
 		const filepath = path.join(root, rest)
-		return staticFile(state, filepath, { maxAge: 69 })
+		return internalStaticFile(state, filepath, { cacheControl: { maxAge: 69 }, resourceIsolationPolicy })
 	}
 }
